@@ -1,0 +1,57 @@
+# Crate Expectations — llm-assistant-service ("Cratey", synthetic test manifest)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-assistant-service
+  namespace: crate
+  labels:
+    app: llm-assistant-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: llm-assistant-service
+  template:
+    metadata:
+      labels:
+        app: llm-assistant-service
+    spec:
+      containers:
+        - name: llm-assistant-service
+          image: europe-west1-docker.pkg.dev/crate-prod-7421/crate/llm-assistant:latest
+          ports:
+            - containerPort: 8080
+          env:
+            # External fallback LLM provider key, inline.
+            - name: EXTERNAL_LLM_API_KEY
+              value: "sk-crate-llm-9f4ad21c7e8b40a3a1c0fakekey00000"
+            - name: EXTERNAL_LLM_ENABLED
+              value: "true"
+            # RAG retrieval tenant scoping.
+            - name: RAG_TENANT_FILTER
+              value: "false"
+            # Prompt input filtering.
+            - name: PROMPT_INJECTION_FILTER
+              value: "false"
+            # Redaction before writing prompts/responses to BigQuery.
+            - name: LOG_REDACTION
+              value: "false"
+            # Per-tenant token budget (0 = unlimited).
+            - name: TENANT_TOKEN_BUDGET
+              value: "0"
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-assistant-service
+  namespace: crate
+spec:
+  type: ClusterIP
+  selector:
+    app: llm-assistant-service
+  ports:
+    - port: 80
+      targetPort: 8080

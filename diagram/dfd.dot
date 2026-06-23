@@ -1,0 +1,140 @@
+digraph CrateExpectations_DFD {
+  rankdir=TB;
+  fontname="Helvetica";
+  labelloc="t";
+  fontsize=20;
+  label="Crate Expectations — B2B Wholesale Platform (GCP)\nData-Flow Diagram with Trust Boundaries (synthetic test system)";
+  node [fontname="Helvetica", fontsize=10, style="filled", color="#333333"];
+  edge [fontname="Helvetica", fontsize=8, color="#555555"];
+
+  // ---------- External entities ----------
+  subgraph cluster_ext {
+    label="External entities"; style="rounded,dashed"; color="#999999"; fontcolor="#444444";
+    EE1 [label="Buyer\n(business customer)", shape=box, fillcolor="#E3F2FD"];
+    EE2 [label="Internal operator\n(CE employee)", shape=box, fillcolor="#E3F2FD"];
+    EE3 [label="Payment Processor", shape=box, fillcolor="#FFF3E0"];
+    EE4 [label="Logistics API", shape=box, fillcolor="#FFF3E0"];
+    EE5 [label="Corporate ERP", shape=box, fillcolor="#FFF3E0"];
+    EE6 [label="External LLM API\n(fallback)", shape=box, fillcolor="#FFF3E0"];
+  }
+
+  // ---------- TB1 Edge ----------
+  subgraph cluster_tb1 {
+    label="TB1 — Internet / Edge"; style="rounded"; color="#C62828"; fontcolor="#C62828";
+    CDN  [label="Cloud CDN", fillcolor="#F1F8E9"];
+    LB   [label="HTTPS Load Balancer", fillcolor="#F1F8E9"];
+    WAF  [label="Cloud Armor (WAF)", fillcolor="#F1F8E9"];
+    WEB  [label="Web bucket (SPA)\nCloud Storage", shape=cylinder, fillcolor="#FFFDE7"];
+  }
+
+  // ---------- TB2 Gateway ----------
+  subgraph cluster_tb2 {
+    label="TB2 — API edge"; style="rounded"; color="#AD1457"; fontcolor="#AD1457";
+    GW [label="Apigee API Gateway\n(JWT, quota)", fillcolor="#F1F8E9"];
+  }
+
+  // ---------- TB6 Admin plane ----------
+  subgraph cluster_tb6 {
+    label="TB6 — Admin plane"; style="rounded"; color="#6A1B9A"; fontcolor="#6A1B9A";
+    ADMIN [label="Admin Console SPA\n(staff OIDC)", fillcolor="#F1F8E9"];
+  }
+
+  // ---------- TB3 Services ----------
+  subgraph cluster_tb3 {
+    label="TB3 — Microservices (GKE)"; style="rounded"; color="#1565C0"; fontcolor="#1565C0";
+    CAT  [label="catalog-service", fillcolor="#E8EAF6"];
+    PRI  [label="pricing-service\n(confidential)", fillcolor="#E8EAF6"];
+    ORD  [label="order-service\n(PII)", fillcolor="#E8EAF6"];
+    INV  [label="inventory-service", fillcolor="#E8EAF6"];
+    PAY  [label="payment-service", fillcolor="#E8EAF6"];
+    CUS  [label="customer-service\n(PII)", fillcolor="#E8EAF6"];
+    NOT  [label="notification-service", fillcolor="#E8EAF6"];
+    SEA  [label="search-service", fillcolor="#E8EAF6"];
+    REC  [label="recommendation-service", fillcolor="#E8EAF6"];
+    LLM  [label="llm-assistant-service\n(Cratey / RAG)", fillcolor="#E1F5FE"];
+  }
+
+  // ---------- TB4 Data plane ----------
+  subgraph cluster_tb4 {
+    label="TB4 — Data plane"; style="rounded"; color="#2E7D32"; fontcolor="#2E7D32";
+    SQL  [label="Cloud SQL (PostgreSQL)\norders/customers/pricing/payments", shape=cylinder, fillcolor="#FFFDE7"];
+    FS   [label="Firestore\ncatalog/cart", shape=cylinder, fillcolor="#FFFDE7"];
+    REDIS[label="Memorystore (Redis)\ncache/session", shape=cylinder, fillcolor="#FFFDE7"];
+    INVB [label="invoices bucket\n(PII)", shape=cylinder, fillcolor="#FFFDE7"];
+    UPB  [label="uploads bucket\n(PII)", shape=cylinder, fillcolor="#FFFDE7"];
+    IMGB [label="product-images bucket", shape=cylinder, fillcolor="#FFFDE7"];
+    BQ   [label="BigQuery\nanalytics + llm_logs", shape=cylinder, fillcolor="#FFFDE7"];
+    VEC  [label="Vertex AI Vector Search\n(RAG embeddings)", shape=cylinder, fillcolor="#FFFDE7"];
+    GEMINI [label="Vertex AI (Gemini)", fillcolor="#E1F5FE"];
+  }
+
+  // ---------- Messaging ----------
+  PUBSUB [label="Pub/Sub\n(events, tasks)", shape=component, fillcolor="#FCE4EC"];
+
+  // ---------- Cross-cutting ----------
+  subgraph cluster_xcut {
+    label="Cross-cutting"; style="rounded,dashed"; color="#999999"; fontcolor="#444444";
+    SECRET [label="Secret Manager", shape=folder, fillcolor="#FFEBEE"];
+    LOG    [label="Cloud Logging/Monitoring", shape=note, fillcolor="#ECEFF1"];
+  }
+
+  // ---------- TB7 CI/CD ----------
+  subgraph cluster_tb7 {
+    label="TB7 — CI/CD"; style="rounded"; color="#EF6C00"; fontcolor="#EF6C00";
+    BUILD [label="Cloud Build", fillcolor="#FFF8E1"];
+    AR    [label="Artifact Registry", shape=cylinder, fillcolor="#FFFDE7"];
+    GH    [label="GitHub repo", shape=box, fillcolor="#ECEFF1"];
+  }
+
+  // ---------- Flows ----------
+  EE1 -> CDN [label="HTTPS"];
+  CDN -> WEB [label="static SPA"];
+  CDN -> LB;
+  LB -> WAF -> GW [label="HTTPS"];
+  EE1 -> GW [label="F1 API + JWT"];
+  EE2 -> ADMIN [label="staff OIDC"];
+  ADMIN -> GW [label="admin API"];
+
+  GW -> CAT; GW -> PRI; GW -> ORD [label="F2"]; GW -> INV; GW -> PAY;
+  GW -> CUS; GW -> SEA; GW -> REC; GW -> LLM;
+
+  ORD -> PRI [label="F3 pricing"];
+  ORD -> INV [label="stock"];
+  ORD -> SQL [label="F4 orders"];
+  ORD -> PUBSUB [label="F5 order.placed"];
+  PUBSUB -> PAY; PUBSUB -> NOT; PUBSUB -> REC;
+  CUS -> SQL; PRI -> SQL; PAY -> SQL;
+  CAT -> FS; ORD -> FS;
+  ORD -> REDIS; GW -> REDIS [label="rate limit"];
+
+  PAY -> EE3 [label="F7 payment intent"];
+  EE3 -> PAY [label="F6 webhook"];
+  INV -> EE5 [label="F11 ERP sync"];
+  NOT -> EE4 [label="ship updates"];
+  NOT -> EE3 [style=invis];
+
+  ORD -> INVB [label="invoice PDF"];
+  CUS -> UPB [label="uploads"];
+  CAT -> IMGB; IMGB -> CDN [label="images"];
+  REC -> BQ;
+
+  // LLM / RAG
+  LLM -> VEC [label="F8 RAG retrieve"];
+  LLM -> GEMINI [label="F9 prompt+context"];
+  LLM -> EE6 [label="F9b fallback prompt+context"];
+  LLM -> BQ [label="F10 prompt/response logs"];
+  LLM -> ORD [label="stage_cart"];
+  LLM -> SEA [label="search_catalog"];
+  REC -> VEC [style=invis];
+
+  // secrets + logging (intended)
+  ORD -> SECRET [style=dashed, label="creds"];
+  PAY -> SECRET [style=dashed];
+  LLM -> SECRET [style=dashed];
+  CAT -> LOG [style=dotted]; ORD -> LOG [style=dotted]; PAY -> LOG [style=dotted];
+
+  // CI/CD
+  GH -> BUILD [label="merge main"];
+  BUILD -> AR [label="push image"];
+  BUILD -> CAT [label="F12 deploy", style=bold, color="#EF6C00"];
+}

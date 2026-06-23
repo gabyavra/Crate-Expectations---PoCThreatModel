@@ -1,0 +1,48 @@
+# Crate Expectations — pricing-service (synthetic test manifest)
+# Handles confidential per-tenant contract pricing.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pricing-service
+  namespace: crate
+  labels:
+    app: pricing-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: pricing-service
+  template:
+    metadata:
+      labels:
+        app: pricing-service
+    spec:
+      containers:
+        - name: pricing-service
+          image: europe-west1-docker.pkg.dev/crate-prod-7421/crate/pricing-service:1.4.2
+          ports:
+            - containerPort: 8080
+          # No resource requests/limits set.
+          env:
+            - name: DB_HOST
+              value: "10.10.0.5"
+            - name: DB_USER
+              value: "crate_app"
+            - name: DB_PASSWORD
+              value: "Wholesale123!"
+---
+# Internal pricing service exposed via an external load balancer.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pricing-service
+  namespace: crate
+  annotations:
+    cloud.google.com/load-balancer-type: "External"
+spec:
+  type: LoadBalancer
+  selector:
+    app: pricing-service
+  ports:
+    - port: 80
+      targetPort: 8080

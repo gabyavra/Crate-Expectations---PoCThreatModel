@@ -1,0 +1,20 @@
+# Crate Expectations — service account & RBAC (synthetic test manifest)
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: crate-workload
+  namespace: crate
+---
+# Workloads bound to cluster-admin.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: crate-workload-admin
+subjects:
+  - kind: ServiceAccount
+    name: crate-workload
+    namespace: crate
+roleRef:
+  kind: ClusterRole
+  name: cluster-admin
+  apiGroup: rbac.authorization.k8s.io

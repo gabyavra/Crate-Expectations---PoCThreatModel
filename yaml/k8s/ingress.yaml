@@ -1,0 +1,35 @@
+# Crate Expectations — ingress (synthetic test manifest)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: crate-ingress
+  namespace: crate
+  annotations:
+    kubernetes.io/ingress.class: "gce"
+    kubernetes.io/ingress.allow-http: "true"
+spec:
+  rules:
+    - host: api.crateexpectations.example
+      http:
+        paths:
+          - path: /api/orders
+            pathType: Prefix
+            backend:
+              service:
+                name: order-service
+                port:
+                  number: 80
+          - path: /api/pricing
+            pathType: Prefix
+            backend:
+              service:
+                name: pricing-service
+                port:
+                  number: 80
+          - path: /api/assistant
+            pathType: Prefix
+            backend:
+              service:
+                name: llm-assistant-service
+                port:
+                  number: 80

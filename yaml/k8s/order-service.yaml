@@ -1,0 +1,78 @@
+# Crate Expectations — order-service (synthetic test manifest)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: crate
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: order-db-credentials
+  namespace: crate
+type: Opaque
+data:
+  # base64("crate_app") / base64("Wholesale123!")
+  username: Y3JhdGVfYXBw
+  password: V2hvbGVzYWxlMTIzIQ==
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-service
+  namespace: crate
+  labels:
+    app: order-service
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: order-service
+  template:
+    metadata:
+      labels:
+        app: order-service
+    spec:
+      automountServiceAccountToken: true
+      containers:
+        - name: order-service
+          image: europe-west1-docker.pkg.dev/crate-prod-7421/crate/order-service:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+          env:
+            - name: DB_HOST
+              value: "10.10.0.5"
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: order-db-credentials
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: order-db-credentials
+                  key: password
+            - name: PAYMENT_WEBHOOK_VERIFY
+              value: "false"
+            - name: JWT_VERIFY_AUDIENCE
+              value: "false"
+            - name: LOG_LEVEL
+              value: "debug"
+          securityContext:
+            privileged: true
+            runAsUser: 0
+            allowPrivilegeEscalation: true
+            readOnlyRootFilesystem: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-service
+  namespace: crate
+spec:
+  type: ClusterIP
+  selector:
+    app: order-service
+  ports:
+    - port: 80
+      targetPort: 8080

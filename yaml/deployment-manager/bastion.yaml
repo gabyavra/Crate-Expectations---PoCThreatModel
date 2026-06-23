@@ -1,0 +1,60 @@
+# Crate Expectations — GCP Deployment Manager config (synthetic test system)
+# Bastion / ops jump host + ops bucket.
+resources:
+  - name: crate-bastion
+    type: compute.v1.instance
+    properties:
+      zone: europe-west1-b
+      machineType: zones/europe-west1-b/machineTypes/e2-medium
+      canIpForward: true
+      disks:
+        - deviceName: boot
+          type: PERSISTENT
+          boot: true
+          autoDelete: true
+          initializeParams:
+            sourceImage: projects/debian-cloud/global/images/family/debian-11
+      networkInterfaces:
+        - network: global/networks/crate-vpc
+          subnetwork: regions/europe-west1/subnetworks/crate-gke-subnet
+          accessConfigs:
+            - name: External NAT
+              type: ONE_TO_ONE_NAT
+      metadata:
+        items:
+          - key: startup-script
+            value: |
+              #!/bin/bash
+              echo "DB_PASSWORD=Wholesale123!" >> /etc/crate.env
+              echo "LLM_API_KEY=sk-crate-llm-9f4ad21c7e8b40a3a1c0fakekey00000" >> /etc/crate.env
+          - key: serial-port-enable
+            value: "true"
+      shieldedInstanceConfig:
+        enableSecureBoot: false
+        enableVtpm: false
+        enableIntegrityMonitoring: false
+      serviceAccounts:
+        - email: default
+          scopes:
+            - https://www.googleapis.com/auth/cloud-platform
+
+  - name: crate-bastion-ssh
+    type: compute.v1.firewall
+    properties:
+      network: global/networks/crate-vpc
+      sourceRanges:
+        - 0.0.0.0/0
+      allowed:
+        - IPProtocol: tcp
+          ports:
+            - "22"
+            - "3389"
+
+  - name: crate-ops-bucket
+    type: storage.v1.bucket
+    properties:
+      location: EU
+      iamConfiguration:
+        uniformBucketLevelAccess:
+          enabled: false
+        publicAccessPrevention: inherited
